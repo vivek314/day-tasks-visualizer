@@ -335,6 +335,12 @@ app.delete('/api/goals/:id', (req, res) => {
 // ===== AI ENDPOINTS =====
 let groq = null;
 
+// Model configuration: Primary and Fallback
+const AI_MODELS = {
+  primary: 'llama-3.3-70b-versatile',
+  fallback: 'qwen-2.5-7b-instruct'
+};
+
 const initGroq = () => {
   if (!groq && process.env.GROQ_API_KEY) {
     const Groq = require('groq-sdk');
@@ -343,6 +349,48 @@ const initGroq = () => {
   return groq;
 };
 
+// Helper function for AI completion with fallback
+async function aiCompletionWithFallback(client, messages, options = {}) {
+  const { temperature = 0.7, max_tokens = 500 } = options;
+
+  // Try primary model first
+  try {
+    console.log(`🤖 Trying primary model: ${AI_MODELS.primary}`);
+    const completion = await client.chat.completions.create({
+      messages,
+      model: AI_MODELS.primary,
+      temperature,
+      max_tokens
+    });
+    return {
+      result: completion.choices[0]?.message?.content,
+      model: AI_MODELS.primary,
+      fallback: false
+    };
+  } catch (primaryError) {
+    console.log(`⚠️ Primary model failed: ${primaryError.message}`);
+    console.log(`🔄 Falling back to: ${AI_MODELS.fallback}`);
+
+    // Try fallback model
+    try {
+      const completion = await client.chat.completions.create({
+        messages,
+        model: AI_MODELS.fallback,
+        temperature,
+        max_tokens
+      });
+      return {
+        result: completion.choices[0]?.message?.content,
+        model: AI_MODELS.fallback,
+        fallback: true
+      };
+    } catch (fallbackError) {
+      console.log(`❌ Fallback model also failed: ${fallbackError.message}`);
+      throw new Error('Both primary and fallback models failed');
+    }
+  }
+}
+
 app.post('/api/ai/categorize', async (req, res) => {
   try {
     const { description } = req.body;
@@ -350,7 +398,7 @@ app.post('/api/ai/categorize', async (req, res) => {
 
     const categories = queryAll('SELECT name, keywords FROM categories');
 
-    // Keyword matching first
+    // Keyword matching first (fastest, no API call needed)
     const descLower = description.toLowerCase();
     for (const cat of categories) {
       if (cat.keywords) {
@@ -361,26 +409,31 @@ app.post('/api/ai/categorize', async (req, res) => {
       }
     }
 
-    // AI fallback
+    // AI with hybrid fallback
     const client = initGroq();
     if (!client) {
       return res.json({ category: 'Other', method: 'fallback' });
     }
 
     const categoryNames = categories.map(c => c.name).join(', ');
-    const completion = await client.chat.completions.create({
-      messages: [
-        { role: 'system', content: `Categorize tasks. Reply with ONLY the category name. Categories: ${categoryNames}` },
-        { role: 'user', content: description }
-      ],
-      model: 'llama-3.3-70b-versatile',
+    const messages = [
+      { role: 'system', content: `Categorize tasks. Reply with ONLY the category name. Categories: ${categoryNames}` },
+      { role: 'user', content: description }
+    ];
+
+    const { result, model, fallback } = await aiCompletionWithFallback(client, messages, {
       temperature: 0.1,
       max_tokens: 50
     });
 
-    const suggestedCategory = completion.choices[0]?.message?.content?.trim() || 'Other';
-    res.json({ category: suggestedCategory, method: 'ai' });
+    const suggestedCategory = result?.trim() || 'Other';
+    res.json({
+      category: suggestedCategory,
+      method: fallback ? 'ai-fallback' : 'ai',
+      model
+    });
   } catch (err) {
+    console.error('Categorization error:', err.message);
     res.json({ category: 'Other', method: 'fallback' });
   }
 });
@@ -425,22 +478,24 @@ Goals: ${goals.length > 0 ? goals.map(g => `${g.title}: ${g.target_minutes}min/$
 
     const chatHistory = queryAll('SELECT message, role FROM chat_history ORDER BY created_at DESC LIMIT 10').reverse();
 
-    const completion = await client.chat.completions.create({
-      messages: [
-        { role: 'system', content: `You are a productivity coach. User context:\n${context}\n\nBe encouraging and specific.` },
-        ...chatHistory.map(h => ({ role: h.role, content: h.message })),
-        { role: 'user', content: message }
-      ],
-      model: 'llama-3.3-70b-versatile',
+    const messages = [
+      { role: 'system', content: `You are a productivity coach. User context:\n${context}\n\nBe encouraging and specific.` },
+      ...chatHistory.map(h => ({ role: h.role, content: h.message })),
+      { role: 'user', content: message }
+    ];
+
+    // Use hybrid fallback for chat
+    const { result, model, fallback } = await aiCompletionWithFallback(client, messages, {
       temperature: 0.7,
       max_tokens: 500
     });
 
-    const reply = completion.choices[0]?.message?.content || 'Sorry, I could not process that.';
+    const reply = result || 'Sorry, I could not process that.';
     runQuery('INSERT INTO chat_history (id, message, role) VALUES (?, ?, ?)', [uuidv4(), reply, 'assistant']);
 
-    res.json({ reply });
+    res.json({ reply, model, fallback });
   } catch (err) {
+    console.error('Chat error:', err.message);
     res.status(500).json({ error: 'Failed to get AI response' });
   }
 });
