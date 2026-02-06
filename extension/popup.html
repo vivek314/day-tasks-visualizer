@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Day Tasks Visualizer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-content">
+        <div class="logo">
+          <span class="logo-icon">📊</span>
+          <h1>Day Tasks</h1>
+        </div>
+        <div class="date-nav">
+          <button id="prevDay" class="nav-btn">‹</button>
+          <span id="currentDate" class="current-date"></span>
+          <button id="nextDay" class="nav-btn">›</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Tab Navigation -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="tasks">Tasks</button>
+      <button class="tab" data-tab="histogram">Histogram</button>
+      <button class="tab" data-tab="timeline">Timeline</button>
+      <button class="tab" data-tab="chat">AI Coach</button>
+      <button class="tab" data-tab="goals">Goals</button>
+    </nav>
+
+    <!-- Tasks Tab -->
+    <section id="tasks-tab" class="tab-content active">
+      <!-- Task Input Form -->
+      <form id="taskForm" class="task-form">
+        <div class="form-row">
+          <div class="time-inputs">
+            <input type="time" id="startTime" required placeholder="Start">
+            <span class="time-separator">to</span>
+            <input type="time" id="endTime" required placeholder="End">
+          </div>
+        </div>
+        <div class="form-row">
+          <input type="text" id="description" placeholder="What did you work on?" required>
+        </div>
+        <div class="form-row">
+          <select id="category">
+            <option value="">Auto-detect category</option>
+          </select>
+          <button type="submit" class="submit-btn">Add Task</button>
+        </div>
+      </form>
+
+      <!-- Task List -->
+      <div id="taskList" class="task-list">
+        <div class="empty-state">
+          <span class="empty-icon">📝</span>
+          <p>No tasks logged yet today</p>
+        </div>
+      </div>
+
+      <!-- Daily Summary -->
+      <div id="dailySummary" class="daily-summary hidden">
+        <div class="summary-header">Today's Total</div>
+        <div class="summary-content">
+          <span id="totalHours" class="total-hours">0h</span>
+          <span class="summary-label">productive hours</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Histogram Tab -->
+    <section id="histogram-tab" class="tab-content">
+      <div class="chart-controls">
+        <select id="histogramPeriod">
+          <option value="daily">Today</option>
+          <option value="weekly" selected>This Week</option>
+          <option value="monthly">This Month</option>
+        </select>
+      </div>
+      <div class="chart-container">
+        <canvas id="histogramChart"></canvas>
+      </div>
+      <div id="histogramLegend" class="chart-legend"></div>
+    </section>
+
+    <!-- Timeline Tab -->
+    <section id="timeline-tab" class="tab-content">
+      <div class="timeline-container">
+        <div class="timeline-header">
+          <div class="hour-labels" id="hourLabels"></div>
+        </div>
+        <div class="timeline-body" id="timelineBody"></div>
+      </div>
+    </section>
+
+    <!-- AI Chat Tab -->
+    <section id="chat-tab" class="tab-content">
+      <div class="chat-container">
+        <div id="chatMessages" class="chat-messages">
+          <div class="chat-message assistant">
+            <div class="message-content">
+              👋 Hi! I'm your productivity coach. Ask me about your progress, get suggestions, or chat about your goals!
+            </div>
+          </div>
+        </div>
+        <form id="chatForm" class="chat-input-form">
+          <input type="text" id="chatInput" placeholder="Ask about your productivity..." required>
+          <button type="submit" class="send-btn">➤</button>
+        </form>
+      </div>
+      
+      <!-- Quick Actions -->
+      <div class="quick-actions">
+        <button class="quick-btn" data-message="How was my week?">📊 Week Review</button>
+        <button class="quick-btn" data-message="What should I focus on?">🎯 Focus Tips</button>
+        <button class="quick-btn" data-message="Compare my coding vs design time">⚖️ Compare</button>
+      </div>
+    </section>
+
+    <!-- Goals Tab -->
+    <section id="goals-tab" class="tab-content">
+      <div class="goals-header">
+        <h2>Your Goals</h2>
+        <button id="addGoalBtn" class="add-goal-btn">+ Add Goal</button>
+      </div>
+      
+      <!-- Goal Form (hidden by default) -->
+      <form id="goalForm" class="goal-form hidden">
+        <input type="text" id="goalTitle" placeholder="Goal title" required>
+        <div class="goal-form-row">
+          <select id="goalCategory">
+            <option value="">Any category</option>
+          </select>
+          <input type="number" id="goalMinutes" placeholder="Minutes" min="1" required>
+          <select id="goalPeriod" required>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
+        <div class="goal-form-actions">
+          <button type="button" id="cancelGoal" class="cancel-btn">Cancel</button>
+          <button type="submit" class="submit-btn">Save Goal</button>
+        </div>
+      </form>
+
+      <!-- Goals List -->
+      <div id="goalsList" class="goals-list"></div>
+      
+      <!-- Progress View -->
+      <div class="progress-toggle">
+        <button class="progress-btn active" data-period="daily">Daily</button>
+        <button class="progress-btn" data-period="weekly">Weekly</button>
+        <button class="progress-btn" data-period="monthly">Monthly</button>
+      </div>
+      <div id="progressView" class="progress-view"></div>
+    </section>
+
+    <!-- Status Bar -->
+    <footer class="status-bar">
+      <span id="connectionStatus" class="status-indicator">● Connected</span>
+      <span id="serverInfo">localhost:3000</span>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/api.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
